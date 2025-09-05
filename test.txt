@@ -1,0 +1,171 @@
+#!/bin/bash
+
+# Set server endpoint for FastMCP SSE
+SERVER_URL="http://localhost:8000"
+# For K8s: SERVER_URL="http://mcp-server.your-domain.com"
+
+echo "=== FastMCP SSE Server Test Commands ==="
+
+# Test kết nối SSE trước
+echo "1. Test SSE Connection:"
+curl -N -H "Accept: text/event-stream" \
+  -H "Cache-Control: no-cache" \
+  "$SERVER_URL/sse" &
+SSE_PID=$!
+sleep 2
+kill $SSE_PID 2>/dev/null
+echo -e "\n"
+
+# Test MCP protocol qua stdio (không phải HTTP)
+echo "2. Note: FastMCP với SSE transport không dùng HTTP POST"
+echo "   Thay vào đó, cần kết nối qua SSE stream và gửi JSON-RPC messages"
+echo -e "\n"
+
+# Để test tools, cần tạo MCP client hoặc dùng WebSocket/SSE client
+echo "3. Test với netcat (nếu có):"
+echo 'echo '\''{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "health_check", "arguments": {}}}'\'' | nc localhost 8000'
+echo -e "\n"
+
+# Test 2: List available tools
+echo "2. List Available Tools:"
+curl -X POST "$SERVER_URL" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "tools/list",
+    "params": {}
+  }'
+echo -e "\n"
+
+# Test 3: Get status by app code
+echo "3. Get Status by App Code:"
+curl -X POST "$SERVER_URL" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "tools/call",
+    "params": {
+      "name": "get_status_by_app_code",
+      "arguments": {
+        "app_code": "VTN_CNTT_VAS_456"
+      }
+    }
+  }'
+echo -e "\n"
+
+# Test 4: Get queue by app code
+echo "4. Get Queue by App Code:"
+curl -X POST "$SERVER_URL" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 4,
+    "method": "tools/call",
+    "params": {
+      "name": "get_queue_by_app_code",
+      "arguments": {
+        "app_code": "VTN_CNTT_BSS_004"
+      }
+    }
+  }'
+echo -e "\n"
+
+# Test 5: Get error logs by app code
+echo "5. Get Error Logs by App Code:"
+curl -X POST "$SERVER_URL" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 5,
+    "method": "tools/call",
+    "params": {
+      "name": "get_error_log_by_app_code",
+      "arguments": {
+        "app_code": "VTN_CNTT_VAS_063"
+      }
+    }
+  }'
+echo -e "\n"
+
+# Test 6: Test with invalid parameters
+echo "6. Test Invalid Parameters:"
+curl -X POST "$SERVER_URL" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 6,
+    "method": "tools/call",
+    "params": {
+      "name": "get_status_by_app_code",
+      "arguments": {}
+    }
+  }'
+echo -e "\n"
+
+# Test 7: Test unknown tool
+echo "7. Test Unknown Tool:"
+curl -X POST "$SERVER_URL" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 7,
+    "method": "tools/call",
+    "params": {
+      "name": "unknown_tool",
+      "arguments": {
+        "app_code": "TEST"
+      }
+    }
+  }'
+echo -e "\n"
+
+echo "=== Test Commands Completed ==="
+
+# Interactive test function for FastMCP
+function interactive_fastmcp_test() {
+    echo "=== Interactive FastMCP Test ==="
+    
+    echo "Enter app_code for testing:"
+    read -r app_code
+    
+    echo "Select tool:"
+    echo "1) get_status_by_app_code"
+    echo "2) get_queue_by_app_code" 
+    echo "3) get_error_log_by_app_code"
+    read -r choice
+    
+    case $choice in
+        1) tool="get_status_by_app_code" ;;
+        2) tool="get_queue_by_app_code" ;;
+        3) tool="get_error_log_by_app_code" ;;
+        *) echo "Invalid choice"; return ;;
+    esac
+    
+    echo "Executing FastMCP tool call..."
+    curl -X POST "$SERVER_URL" \
+      -H "Content-Type: application/json" \
+      -d "{
+        \"jsonrpc\": \"2.0\",
+        \"id\": 999,
+        \"method\": \"tools/call\",
+        \"params\": {
+          \"name\": \"$tool\",
+          \"arguments\": {
+            \"app_code\": \"$app_code\"
+          }
+        }
+      }"
+}
+
+# Test SSE streaming (FastMCP với SSE transport)
+echo "8. Test SSE Streaming Connection:"
+curl -X GET "$SERVER_URL" \
+  -H "Accept: text/event-stream" \
+  -H "Cache-Control: no-cache" \
+  --no-buffer
+echo -e "\n"
+
+# Uncomment to run interactive test
+# interactive_fastmcp_test

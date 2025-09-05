@@ -1,0 +1,122 @@
+# configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mcp-config
+  namespace: default
+data:
+  API_BASE_URL: "https://api.spotify.com/v1"
+  SERVER_NAME: "spotify-api"
+  SERVER_VERSION: "1.0.0"
+  LOG_LEVEL: "INFO"
+---
+# secret.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mcp-auth
+  namespace: default
+type: Opaque
+stringData:
+  OAUTH_CLIENT_ID_SPOTIFY-OAUTH: "your-client-id"
+  OAUTH_CLIENT_SECRET_SPOTIFY-OAUTH: "your-client-secret"
+  OAUTH_SCOPES_SPOTIFY-OAUTH: "user-read-private user-read-email"
+---
+# deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-server
+  namespace: default
+  labels:
+    app: mcp-server
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: mcp-server
+  template:
+    metadata:
+      labels:
+        app: mcp-server
+    spec:
+      containers:
+      - name: mcp-server
+        image: your-registry/mcp-server:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8000
+          protocol: TCP
+        env:
+        # From ConfigMap
+        - name: API_BASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: mcp-config
+              key: API_BASE_URL
+        - name: SERVER_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: mcp-config
+              key: SERVER_NAME
+        - name: SERVER_VERSION
+          valueFrom:
+            configMapKeyRef:
+              name: mcp-config
+              key: SERVER_VERSION
+        - name: LOG_LEVEL
+          valueFrom:
+            configMapKeyRef:
+              name: mcp-config
+              key: LOG_LEVEL
+        # From Secret
+        - name: OAUTH_CLIENT_ID_SPOTIFY-OAUTH
+          valueFrom:
+            secretKeyRef:
+              name: mcp-auth
+              key: OAUTH_CLIENT_ID_SPOTIFY-OAUTH
+        - name: OAUTH_CLIENT_SECRET_SPOTIFY-OAUTH
+          valueFrom:
+            secretKeyRef:
+              name: mcp-auth
+              key: OAUTH_CLIENT_SECRET_SPOTIFY-OAUTH
+        - name: OAUTH_SCOPES_SPOTIFY-OAUTH
+          valueFrom:
+            secretKeyRef:
+              name: mcp-auth
+              key: OAUTH_SCOPES_SPOTIFY-OAUTH
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+---
+# service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-server-service
+  namespace: default
+spec:
+  selector:
+    app: mcp-server
+  type: ClusterIP
+  ports:
+  - protocol: TCP
+    port: 8000
+    targetPort: 8000
+    name: http
